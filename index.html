@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#141311" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="A minimal habit tracker. Everything stays on your device." />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Habits" />
+    <title>Habits</title>
+  </head>
+  <body>
+    <div class="app">
+      <header class="top">
+        <div>
+          <h1>Habits</h1>
+          <p id="date" class="date"></p>
+        </div>
+        <button id="open-data" class="icon-btn" aria-label="Export or import data">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 4v14M8 18l-3-3M8 18l3-3M16 20V6M16 6l-3 3M16 6l3 3" />
+          </svg>
+        </button>
+      </header>
+
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="active" aria-selected="true">Active<span id="count-active"></span></button>
+        <button role="tab" data-tab="history" aria-selected="false">History<span id="count-history"></span></button>
+      </nav>
+
+      <main id="list"></main>
+    </div>
+
+    <button id="fab" class="fab" aria-label="Add habit">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+    </button>
+
+    <dialog id="add-dialog">
+      <form id="add-form" method="dialog" autocomplete="off">
+        <h2>New habit</h2>
+
+        <label for="h-name">Habit</label>
+        <input id="h-name" type="text" maxlength="60" placeholder="Read 20 pages" required />
+
+        <label for="h-start">Start date</label>
+        <input id="h-start" type="date" required />
+
+        <label for="h-days">Number of days</label>
+        <input id="h-days" type="number" inputmode="numeric" min="1" max="365" value="21" required />
+        <div class="chips" id="chips">
+          <button type="button" data-days="7">7</button>
+          <button type="button" data-days="21">21</button>
+          <button type="button" data-days="30">30</button>
+          <button type="button" data-days="66">66</button>
+          <button type="button" data-days="100">100</button>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="btn" data-close>Cancel</button>
+          <button type="submit" class="btn primary">Add habit</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="data-dialog">
+      <h2>Your data</h2>
+      <p class="note">Habits are saved in this browser only. Export a backup to move them to another device, then import it there.</p>
+      <div class="actions">
+        <button type="button" class="btn" id="export">Export</button>
+        <label class="btn" for="import-file">Import</label>
+        <input id="import-file" type="file" accept="application/json,.json" hidden />
+      </div>
+      <div class="actions single">
+        <button type="button" class="btn" data-close>Close</button>
+      </div>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
