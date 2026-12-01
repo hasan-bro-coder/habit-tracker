@@ -61,11 +61,38 @@
           <button type="button" data-days="100">100</button>
         </div>
 
+        <label>Type</label>
+        <div class="chips" id="type-chips">
+          <button type="button" data-type="check" class="on">Yes / No</button>
+          <button type="button" data-type="number">Number</button>
+        </div>
+        <div id="unit-row" hidden>
+          <label for="h-unit">Unit (optional)</label>
+          <input id="h-unit" type="text" maxlength="20" placeholder="reps" />
+        </div>
+
         <div class="actions">
           <button type="button" class="btn" data-close>Cancel</button>
           <button type="submit" class="btn primary">Add habit</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="value-dialog">
+      <h2 id="v-title"></h2>
+      <p class="note" id="v-day"></p>
+      <label id="v-label" for="v-input">How many</label>
+      <input id="v-input" type="number" inputmode="decimal" min="0" step="any" />
+      <div class="actions">
+        <button type="button" class="btn primary" id="v-save">Save</button>
+      </div>
+      <div class="actions single">
+        <button type="button" class="btn" id="v-no">Not done</button>
+        <button type="button" class="btn" id="v-unknown">Unknown</button>
+      </div>
+      <div class="actions single">
+        <button type="button" class="btn" data-close>Cancel</button>
+      </div>
     </dialog>
 
     <dialog id="data-dialog">

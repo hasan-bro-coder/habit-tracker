@@ -40,19 +40,26 @@ const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /* ---------------------------------------------------------- derived */
+// h.done[date]: absent = unknown, true = done, false = not done, number = done with a value
 const dayList = (h) => Array.from({ length: h.days }, (_, i) => addDays(h.start, i));
 const endDate = (h) => addDays(h.start, h.days - 1);
 const lastDay = (h) => (h.endedOn && h.endedOn < endDate(h) ? h.endedOn : endDate(h));
 const isOver = (h) => Boolean(h.endedOn) || state.today > endDate(h);
 
+const isDone = (v) => v === true || typeof v === 'number';
+const fmtNum = (n) => String(Math.round(n * 100) / 100);
+const unitText = (h) => (h.unit ? ` ${h.unit}` : '');
+
 function stats(h) {
   const t = state.today;
   const days = dayList(h);
   const last = lastDay(h);
-  const done = days.filter((d) => h.done[d]).length;
-  const missed = days.filter((d) => d < t && d <= last && !h.done[d]).length;
+  const done = days.filter((d) => isDone(h.done[d])).length;
+  const notDone = days.filter((d) => h.done[d] === false).length;
+  const unknown = days.filter((d) => d <= t && d <= last && h.done[d] === undefined).length;
+  const total = days.reduce((s, d) => (typeof h.done[d] === 'number' ? s + h.done[d] : s), 0);
   const dayNo = days.indexOf(t) + 1; // 0 when the habit hasn't started yet
-  return { done, missed, dayNo, pct: Math.round((done / h.days) * 100) };
+  return { done, notDone, unknown, total, dayNo, pct: Math.round((done / h.days) * 100) };
 }
 
 /* ---------------------------------------------------------- templates */
@@ -61,15 +68,23 @@ const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 
 function cellHTML(h, d, i, readonly) {
   const t = state.today;
   const last = lastDay(h);
-  const done = Boolean(h.done[d]);
+  const v = h.done[d];
+  const st = v === undefined ? 'unknown' : v === false ? 'no' : 'done';
   const cls = ['cell'];
-  if (done) cls.push('done');
+  if (st === 'done') cls.push('done');
   else if (d > t || d > last) cls.push('future');
-  else if (d < t || readonly) cls.push('missed');
+  else cls.push(st);
+  if (typeof v === 'number') cls.push('num');
   if (d === t && !readonly) cls.push('today');
   const disabled = readonly || d > t;
-  return `<button class="${cls.join(' ')}" data-day="${d}" aria-pressed="${done}"
-    aria-label="Day ${i + 1}, ${niceDate(d)}" ${disabled ? 'disabled' : ''}>${done ? CHECK : i + 1}</button>`;
+  const label = {
+    unknown: 'not logged',
+    no: 'not done',
+    done: typeof v === 'number' ? fmtNum(v) + unitText(h) : 'done',
+  }[st];
+  const content = st === 'done' ? (typeof v === 'number' ? fmtNum(v) : CHECK) : i + 1;
+  return `<button class="${cls.join(' ')}" data-day="${d}"
+    aria-label="Day ${i + 1}, ${niceDate(d)}, ${label}" ${disabled ? 'disabled' : ''}>${content}</button>`;
 }
 
 const gridHTML = (h, readonly) =>
@@ -80,7 +95,8 @@ const gridHTML = (h, readonly) =>
 function metaText(h) {
   const s = stats(h);
   if (!s.dayNo) return `Starts ${niceDate(h.start)}, runs ${h.days} days`;
-  return `Day ${s.dayNo} of ${h.days}, ${s.done} done`;
+  const total = h.type === 'number' ? `, total ${fmtNum(s.total)}${unitText(h)}` : '';
+  return `Day ${s.dayNo} of ${h.days}, ${s.done} done${total}`;
 }
 
 const CHEVRON = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
@@ -110,7 +126,6 @@ function activeCard(h) {
     <div class="bar"><i style="width:${s.pct}%"></i></div>
     </article>`;
   }
-  // <header class="card-head">${titleHTML(h, false)}</header>
 
   return `
   <article class="card" data-id="${h.id}">
@@ -156,7 +171,13 @@ function historyCard(h) {
       </div>
       ${badge}
     </header>
-    <p class="stats"><span><b>${s.done}</b> done</span><span><b>${s.missed}</b> missed</span><span><b>${s.pct}%</b> of ${h.days} days</span></p>
+    <p class="stats">
+      <span><b>${s.done}</b> done</span>
+      <span><b>${s.notDone}</b> not done</span>
+      <span><b>${s.unknown}</b> unknown</span>
+      <span><b>${s.pct}%</b> of ${h.days} days</span>
+      ${h.type === 'number' ? `<span><b>${fmtNum(s.total)}</b>${esc(unitText(h))} total</span>` : ''}
+    </p>
     <div class="grid mini">${gridHTML(h, true)}</div>
     <div class="foot"><button class="link danger" data-act="delete">Delete</button></div>
   </article>`;
@@ -206,19 +227,19 @@ listEl.addEventListener('click', (e) => {
   const h = state.habits.find((x) => x.id === card.dataset.id);
   if (!h) return;
 
-  // Tick / untick a day, patched in place so the glow doesn't restart.
+  // Day cells. Check habits cycle unknown -> done -> not done -> unknown.
+  // Number habits open a sheet so the value can be entered or edited.
   if (btn.dataset.day) {
     const d = btn.dataset.day;
-    if (h.done[d]) delete h.done[d];
-    else {
+    if (h.type === 'number') return openValue(h, d);
+    const v = h.done[d];
+    if (v === undefined) {
       h.done[d] = true;
       navigator.vibrate?.(12);
-    }
+    } else if (isDone(v)) h.done[d] = false;
+    else delete h.done[d];
     persist();
-    const i = dayList(h).indexOf(d);
-    btn.outerHTML = cellHTML(h, d, i, false);
-    $('.meta', card).textContent = metaText(h);
-    $('.bar i', card).style.width = `${stats(h).pct}%`;
+    patchCell(h, d);
     return;
   }
 
@@ -264,12 +285,63 @@ document.querySelector('.tabs').addEventListener('click', (e) => {
   render();
 });
 
+/* ---------------------------------------------------------- cell patching + number sheet */
+function patchCell(h, d) {
+  const card = listEl.querySelector(`.card[data-id="${h.id}"]`);
+  if (!card) return;
+  const i = dayList(h).indexOf(d);
+  $(`[data-day="${d}"]`, card).outerHTML = cellHTML(h, d, i, false);
+  $('.meta', card).textContent = metaText(h);
+  $('.bar i', card).style.width = `${stats(h).pct}%`;
+}
+
+const valueDialog = $('#value-dialog');
+const valueInput = $('#v-input');
+let valueCtx = null;
+
+function openValue(h, d) {
+  valueCtx = { id: h.id, d };
+  const cur = h.done[d];
+  $('#v-title').textContent = h.name;
+  $('#v-day').textContent = niceDate(d, true);
+  $('#v-label').textContent = h.unit ? `How many (${h.unit})` : 'How many';
+  valueInput.value = typeof cur === 'number' ? cur : '';
+  valueDialog.showModal();
+  valueInput.focus();
+}
+
+function applyValue(kind) {
+  const h = state.habits.find((x) => x.id === valueCtx?.id);
+  if (!h) return;
+  const { d } = valueCtx;
+  if (kind === 'save') {
+    const n = parseFloat(valueInput.value);
+    if (!Number.isFinite(n) || n < 0) return toast('Enter a number');
+    h.done[d] = n;
+    navigator.vibrate?.(12);
+  } else if (kind === 'no') h.done[d] = false;
+  else delete h.done[d];
+  persist();
+  patchCell(h, d);
+  valueDialog.close();
+}
+$('#v-save').addEventListener('click', () => applyValue('save'));
+$('#v-no').addEventListener('click', () => applyValue('no'));
+$('#v-unknown').addEventListener('click', () => applyValue('unknown'));
+valueInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') applyValue('save');
+});
+
 /* ---------------------------------------------------------- add habit */
 const addDialog = $('#add-dialog');
 const nameInput = $('#h-name');
 const startInput = $('#h-start');
 const daysInput = $('#h-days');
 const chips = $('#chips');
+const typeChips = $('#type-chips');
+const unitRow = $('#unit-row');
+const unitInput = $('#h-unit');
+let newType = 'check';
 
 function syncChips() {
   chips.querySelectorAll('button').forEach((b) =>
@@ -277,11 +349,19 @@ function syncChips() {
   );
 }
 
+function syncType() {
+  typeChips.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.type === newType));
+  unitRow.hidden = newType !== 'number';
+}
+
 $('#fab').addEventListener('click', () => {
   nameInput.value = '';
   startInput.value = todayStr();
   daysInput.value = 21;
+  newType = 'check';
+  unitInput.value = '';
   syncChips();
+  syncType();
   addDialog.showModal();
   nameInput.focus();
 });
@@ -294,6 +374,13 @@ chips.addEventListener('click', (e) => {
 });
 daysInput.addEventListener('input', syncChips);
 
+typeChips.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  newType = b.dataset.type;
+  syncType();
+});
+
 $('#add-form').addEventListener('submit', () => {
   const name = nameInput.value.trim();
   const days = Math.min(365, Math.max(1, parseInt(daysInput.value, 10) || 21));
@@ -303,6 +390,8 @@ $('#add-form').addEventListener('submit', () => {
   state.habits.push({
     id,
     name,
+    type: newType,
+    unit: newType === 'number' ? unitInput.value.trim().slice(0, 20) : '',
     start: startInput.value,
     days,
     done: {},
@@ -335,12 +424,18 @@ function sanitize(list) {
     .map((h) => ({
       id: String(h.id || uid()),
       name: h.name.trim().slice(0, 60),
+      type: h.type === 'number' ? 'number' : 'check',
+      unit: typeof h.unit === 'string' ? h.unit.slice(0, 20) : '',
       start: h.start,
       days: h.days,
       done: Object.fromEntries(
         Object.keys(h.done || {})
-          .filter((k) => DATE_RE.test(k) && h.done[k])
-          .map((k) => [k, true])
+          .filter(
+            (k) =>
+              DATE_RE.test(k) &&
+              (h.done[k] === true || h.done[k] === false || Number.isFinite(h.done[k]))
+          )
+          .map((k) => [k, h.done[k]])
       ),
       endedOn: DATE_RE.test(h.endedOn) ? h.endedOn : null,
       createdAt: Number(h.createdAt) || Date.now(),

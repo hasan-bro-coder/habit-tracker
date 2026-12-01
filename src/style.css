@@ -245,12 +245,21 @@ h1 {
   height: 56%;
   stroke-width: 2.6;
 }
-.cell.missed {
+.cell.no {
   border-color: var(--line);
-  color: var(--faint);
+  color: var(--danger);
+  opacity: 0.8;
   text-decoration: line-through;
   text-decoration-thickness: 1px;
 }
+.cell.num {
+  font-size: 12px;
+  font-weight: 600;
+}
+.mini .cell.num {
+  font-size: 10px;
+}
+
 .cell.future {
   border-style: dashed;
   border-color: var(--line);
